@@ -1,0 +1,17 @@
+# 固件构建产物
+.pio/
+build/
+sdkconfig
+sdkconfig.old
+
+# KiCad 本地备份与缓存
+*-backups/
+*.bak
+~*
+*.kicad_prl
+fp-info-cache
+
+# 系统与编辑器
+.DS_Store
+.idea/
+.vscode/
