@@ -2,7 +2,7 @@
 
 基于 ESP32 的 AirPlay（第 1 代 / RAOP）音频接收器 —— **硬件与固件同仓**。
 
-> 项目主页（介绍页）：https://imagrove.github.io/esp32-i2s-airplay/
+> 项目主页（介绍页）：https://imagrove.github.io/esp32-i2s-airplay-web/
 > 本仓库是**源码仓**：固件工程 + 硬件设计 + 文档。
 
 ## 1 这是什么
