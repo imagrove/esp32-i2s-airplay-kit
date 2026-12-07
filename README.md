@@ -47,7 +47,8 @@ pio device monitor      # 看日志
 
 ## 5 贡献
 
-见 `CONTRIBUTING.md`。外部贡献走 fork + Pull Request；有写权限的同事直接开分支推送，见文末分工。
+见 `CONTRIBUTING.md`。外部贡献走 fork + Pull Request；有写权限的同事直接开分支推送。
+从个人仓库并入本仓的一次性操作见 `docs/import-from-colleague.md`。
 
 ## 6 当前状态
 
