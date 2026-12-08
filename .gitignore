@@ -1,8 +1,8 @@
 # 固件构建产物
 .pio/
 build/
-sdkconfig
-sdkconfig.old
+/sdkconfig
+/sdkconfig.old
 
 # KiCad 本地备份与缓存
 *-backups/
@@ -15,4 +15,4 @@ fp-info-cache
 .DS_Store
 .idea/
 .vscode/
-sdkconfig.*
+/sdkconfig.*
