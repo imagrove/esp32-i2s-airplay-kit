@@ -1,0 +1,10 @@
+# Custom board: generic ESP32-WROVER dev board + PCM5102A I2S DAC
+# (plain I2S DAC, no I2C control, no MCLK needed)
+
+# I2S pins: BCK=26, LRCK/WS=25, DIN=22
+CONFIG_I2S_BCK_IO=26
+CONFIG_I2S_WS_IO=25
+CONFIG_I2S_DO_IO=22
+
+# No OLED / TFT on this build
+CONFIG_DISPLAY_ENABLED=n
