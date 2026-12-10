@@ -1,0 +1,119 @@
+<!DOCTYPE html><html lang='zh-CN'><head>
+<meta charset='UTF-8'>
+<meta name='viewport' content='width=device-width,initial-scale=1'>
+<title>音箱 Speaker - AirPlay 接收器</title>
+<link rel='stylesheet' href='/app.css'>
+</head><body>
+<script src='/shell.js'></script>
+<main class='page'>
+<h1>音箱<span class='en'>Speaker</span></h1>
+<div class='cols'>
+<div class='card wide' id='setup-card' hidden><h2>设置网络<span class='en'>Set up the network</span></h2>
+<p class='hint'>设备还没有联网，请先连接 Wi-Fi。<span class='en'>This speaker is not on a network yet. Join it to your Wi-Fi to play to it.</span></p>
+<a class='btn btn-primary' href='/network'>设置 Wi-Fi<span class='en'> Set up Wi-Fi</span></a></div>
+<div class='card' id='playback'><h2>播放<span class='en'>Playback</span></h2>
+<div class='form-group'><label for='dev-name'>设备名称<span class='en'> Speaker name</span></label>
+<div class='row'><input type='text' id='dev-name' maxlength='64' placeholder='我的音箱 My Speaker'>
+<button class='btn btn-primary' id='name-btn' onclick='saveName()'>保存<span class='en'> Save</span></button></div>
+<p class='hint'>AirPlay 和蓝牙显示的名称，重启后生效。<span class='en'>The name AirPlay and Bluetooth show. Takes effect after a restart.</span></p></div>
+<div class='form-group'><label for='airplay-mode'>AirPlay 模式<span class='en'> AirPlay mode</span></label>
+<div class='row'><select id='airplay-mode' onchange='saveAirplayMode()'>
+<option value='0'>多房间（v2）Multi-room (v2)</option>
+<option value='1'>兼容旧版（v1）Legacy (v1)</option>
+</select></div>
+<p class='hint'>部分软件只支持 AirPlay v1；切换后重启生效。<span class='en'>Some apps only work with AirPlay v1. Takes effect after a restart.</span></p></div>
+</div>
+<div class='card'><h2>固件与设备<span class='en'>Firmware &amp; Device</span></h2>
+<div class='kv' style='margin-bottom:14px'>
+<div class='full'><label>当前版本<span class='en'> Running</span></label><span id='i-fw'>-</span></div>
+</div>
+<div class='file-row'><input type='file' id='fw-file' accept='.bin' hidden>
+<button class='btn btn-secondary' onclick='$("fw-file").click()'>选择文件<span class='en'> Choose file</span></button>
+<span class='file-name' id='fw-name'>未选择文件 No file selected</span></div>
+<div class='actions'><button class='btn btn-primary' id='ota-btn' onclick='startOTA()' disabled>上传并重启<span class='en'> Install and restart</span></button></div>
+<div class='progress' id='ota-bar' hidden><div></div></div>
+<div id='ota-msg' class='msg'></div>
+<p class='hint'>只支持应用固件（.bin），网页文件不在这里更新。<span class='en'>The app image (.bin) only; the web pages live in a separate partition.</span></p>
+<div class='actions'><button class='btn btn-danger' onclick='Shell.restart()'>重启设备<span class='en'> Restart</span></button></div>
+</div>
+<div class='card'><h2>指示灯<span class='en'>LED</span></h2>
+<div class='form-group'><label for='led'>亮度<span class='en'> Brightness</span></label>
+<div class='slider-row'><input type='range' id='led' min='0' max='255' value='128'><span id='led-pct'>50%</span></div></div>
+</div>
+</div></main>
+<script>
+var $=function(id){return document.getElementById(id);};
+function msg(id,txt,type){var e=$(id);e.className='msg '+type;e.textContent=txt;}
+
+/* ---- 播放 Playback ---- */
+async function saveName(){
+  var inp=$('dev-name'),n=inp.value.trim(),b=$('name-btn');
+  if(!n){Shell.tick(b,false,'请输入名称 Enter a name');return;}
+  try{var d=await Shell.post('/api/device/name',{name:n});
+    if(!d.success)throw new Error(d.error);
+    inp.value='';inp.placeholder=n;Shell.tick(b,true);Shell.refresh();}
+  catch(e){Shell.tick(b,false,e.message);}
+}
+$('dev-name').addEventListener('keydown',function(e){if(e.key==='Enter')saveName();});
+
+var airplayV1=false;
+async function saveAirplayMode(){
+  var sel=$('airplay-mode'),v1=sel.value==='1';
+  try{var d=await Shell.post('/api/airplay/mode',{v1:v1});
+    if(!d.success)throw new Error(d.error);
+    airplayV1=v1;Shell.tick(sel,true);Shell.refresh();}
+  catch(e){sel.value=airplayV1?'1':'0';Shell.tick(sel,false,e.message);}
+}
+
+function showInfo(i){
+  $('setup-card').hidden=!!(i.wifi_connected||i.eth_connected);
+  $('i-fw').textContent=i.firmware_version||'-';
+}
+Shell.info().then(function(i){
+  showInfo(i);
+  $('dev-name').placeholder=i.device_name||'我的音箱 My Speaker';
+  return Shell.get('/api/airplay/mode');
+}).then(function(d){
+  airplayV1=!!d.v1;$('airplay-mode').value=d.v1?'1':'0';
+}).catch(function(){});
+
+/* ---- 固件升级 Firmware update ---- */
+$('fw-file').onchange=function(){var f=this.files[0];
+  $('fw-name').textContent=f?f.name+' ('+Math.round(f.size/1024)+' KB)':'未选择文件 No file selected';
+  $('ota-btn').disabled=!f;};
+/* XMLHttpRequest rather than fetch, for the upload progress. */
+function startOTA(){
+  var f=$('fw-file').files[0];if(!f)return;
+  if(!confirm('安装 '+f.name+' 并重启？\n安装过程中播放会停止。\n\nInstall '+f.name+' and restart? Playback stops while it installs.'))return;
+  $('ota-btn').disabled=true;
+  var bar=$('ota-bar');bar.hidden=false;
+  msg('ota-msg','正在上传… Uploading…','info');
+  var x=new XMLHttpRequest();
+  x.open('POST','/api/ota/update');
+  x.setRequestHeader('Content-Type','application/octet-stream');
+  x.upload.onprogress=function(e){
+    if(e.lengthComputable)bar.firstChild.style.width=(100*e.loaded/e.total).toFixed(1)+'%';};
+  x.onload=function(){
+    if(x.status===200){msg('ota-msg','已安装，正在重启… Installed, restarting…','ok');
+      Shell.waitForRestart('已安装，正在重启…设备恢复后页面会自动刷新。 Installed; restarting…');}
+    else{msg('ota-msg','安装失败 Not installed: '+(x.responseText||('HTTP '+x.status)),'err');
+      $('ota-btn').disabled=false;}};
+  /* The device restarts as soon as it has answered, which can cut the
+     connection before the answer arrives. */
+  x.onerror=function(){msg('ota-msg','连接已断开，设备可能正在重启。 The connection closed; the device may be restarting.','info');
+    Shell.waitForRestart();};
+  x.send(f);
+}
+
+/* ---- 指示灯 LED ---- */
+var led=$('led');
+function ledPct(){$('led-pct').textContent=Math.round(led.value/255*100)+'%';}
+led.oninput=ledPct;
+led.onchange=async function(){
+  try{var d=await Shell.post('/api/led/brightness',{brightness:Number(led.value)});
+    if(!d.success)throw new Error(d.error);Shell.tick($('led-pct'),true);}
+  catch(e){Shell.tick($('led-pct'),false,e.message);}
+};
+Shell.get('/api/led/brightness').then(function(d){
+  if(d.success){led.value=d.brightness;ledPct();}}).catch(function(){});
+</script></body></html>

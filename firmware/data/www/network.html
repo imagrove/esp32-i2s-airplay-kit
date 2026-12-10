@@ -1,0 +1,95 @@
+<!DOCTYPE html><html lang='zh-CN'><head>
+<meta charset='UTF-8'>
+<meta name='viewport' content='width=device-width,initial-scale=1'>
+<title>网络 Network - AirPlay 接收器</title>
+<link rel='stylesheet' href='/app.css'>
+</head><body>
+<script src='/shell.js'></script>
+<main class='page'>
+<h1>网络<span class='en'>Network</span></h1>
+<div class='grid'>
+<div class='card'><h2>状态<span class='en'>Status</span></h2>
+<div class='kv'>
+<div><label>连接<span class='en'> Connection</span></label><span id='n-link'>-</span></div>
+<div><label>IP 地址<span class='en'> IP address</span></label><span id='n-ip'>-</span></div>
+<div><label>MAC 地址<span class='en'> MAC address</span></label><span id='n-mac'>-</span></div>
+<div id='n-eth-box' hidden><label>有线网络<span class='en'> Ethernet</span></label><span id='n-eth'>-</span></div>
+</div>
+<div class='kv' id='n-wifi' style='margin-top:10px' hidden>
+<div><label>Wi-Fi 名称<span class='en'> Network</span></label><span id='n-ssid'>-</span></div>
+<div><label>信号强度<span class='en'> Signal</span></label><span id='n-rssi'>-</span></div>
+<div><label>信道<span class='en'> Channel</span></label><span id='n-chan'>-</span></div>
+<div><label>速率模式<span class='en'> PHY</span></label><span id='n-phy'>-</span></div>
+<div class='full'><label>接入点 BSSID<span class='en'> Access point</span></label><span id='n-bssid'>-</span></div>
+</div></div>
+<div class='card'><h2>Wi-Fi 设置<span class='en'>Wi-Fi</span></h2>
+<button class='btn btn-secondary' onclick='scanWiFi()' id='scan-btn'>扫描网络<span class='en'> Scan</span></button>
+<p class='hint'>扫描会短暂中断播放。<span class='en'>Scanning interrupts playback for a moment.</span></p>
+<div id='wifi-list' class='wifi-list'></div>
+<div class='form-group' style='margin-top:14px'><label for='wifi-ssid'>网络名称<span class='en'> SSID</span></label><input type='text' id='wifi-ssid' maxlength='32' placeholder='输入或选择网络 Enter or select a network' autocomplete='off' autocapitalize='off' autocorrect='off' spellcheck='false'></div>
+<div class='form-group'><label for='wifi-pass'>密码<span class='en'> Password</span></label><input type='password' id='wifi-pass' maxlength='64' placeholder='密码 Password' autocomplete='off' autocapitalize='off' autocorrect='off' spellcheck='false'></div>
+<div class='row'><button class='btn btn-primary' id='wifi-save' onclick='saveWiFi()'>保存并重启<span class='en'> Save and restart</span></button></div>
+<div id='wifi-msg' class='msg'></div></div>
+</div></main>
+<script>
+var $=function(id){return document.getElementById(id);};
+function msg(id,txt,type){var e=$(id);e.className='msg '+type;e.textContent=txt;}
+function signal(r){if(r==null)return '-';
+  return r+' dBm ('+(r>=-55?'极佳 excellent':r>=-65?'良好 good':r>=-75?'一般 fair':'弱 poor')+')';}
+
+function showInfo(i){
+  $('n-link').textContent=i.eth_connected?'有线网络 Ethernet':i.wifi_connected?'Wi-Fi':'未连接 Not connected';
+  $('n-ip').textContent=i.ip||'-';
+  $('n-mac').textContent=i.mac||'-';
+  $('n-eth-box').hidden=!i.eth_supported;
+  $('n-eth').textContent=i.eth_connected?'已连接 Connected':'无网线或未获取地址 No cable, or no address';
+  $('n-wifi').hidden=!i.wifi_connected;
+  $('n-ssid').textContent=i.wifi_ssid||'-';
+  $('n-rssi').textContent=signal(i.wifi_rssi);
+  $('n-chan').textContent=i.wifi_channel||'-';
+  $('n-phy').textContent=i.wifi_phy||'-';
+  $('n-bssid').textContent=i.wifi_bssid||'-';
+  if(i.wifi_ssid)$('wifi-ssid').placeholder=i.wifi_ssid;
+}
+Shell.info().then(showInfo).catch(function(){});
+setInterval(function(){
+  if(document.hidden)return;
+  Shell.get('/api/system/info').then(function(d){showInfo(d.info);}).catch(function(){});
+},15000);
+
+/* Only on a click: a scan takes the radio off its channel. */
+async function scanWiFi(){
+  var l=$('wifi-list'),b=$('scan-btn');
+  b.disabled=true;l.textContent='';
+  l.appendChild(Shell.el('div','msg info','正在扫描… Scanning…'));
+  try{var d=await Shell.get('/api/wifi/scan');l.textContent='';
+    if(!d.success||!d.networks.length){l.appendChild(Shell.el('div','msg info','未发现网络 No networks found'));return;}
+    d.networks.forEach(function(n){
+      /* An SSID is whatever a nearby network chose to call itself, so it is
+         text, never markup. */
+      var i=Shell.el('div','wifi-item');
+      i.appendChild(Shell.el('span','ssid',n.ssid));
+      i.appendChild(Shell.el('span','rssi',n.rssi+' dBm'));
+      i.onclick=function(){
+        l.querySelectorAll('.wifi-item').forEach(function(x){x.classList.remove('sel');});
+        i.classList.add('sel');$('wifi-ssid').value=n.ssid;$('wifi-pass').focus();};
+      l.appendChild(i);});}
+  catch(e){l.textContent='';l.appendChild(Shell.el('div','msg err','扫描失败 Scan failed'));}
+  finally{b.disabled=false;}
+}
+/* One press saves. There is no confirm(): iOS's captive-portal sheet shows
+   no dialogs and confirm() returns false there. A wrong name or password
+   is not fatal: the device opens its setup network again. */
+async function saveWiFi(){
+  var s=$('wifi-ssid').value.trim(),p=$('wifi-pass').value;
+  if(!s){msg('wifi-msg','请输入网络名称。 Enter a network name.','err');return;}
+  $('wifi-save').disabled=true;
+  try{var d=await Shell.post('/api/wifi/config',{ssid:s,password:p});
+    if(!d.success)throw new Error(d.error);
+    msg('wifi-msg','已保存，设备将重启并连接“'+s+'”。若连接失败，会重新开启设置热点。\nSaved. The device restarts and joins "'+s+'"; if it cannot, it opens its setup network again.','ok');
+    Shell.waitForRestart('正在重启并连接 '+s+'… Restarting to join '+s+'…');}
+  catch(e){
+    $('wifi-save').disabled=false;
+    msg('wifi-msg',e.message||'保存失败 Could not save','err');}
+}
+</script></body></html>
